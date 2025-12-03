@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Krunal Cheque System v14</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; padding-bottom: 40px; }
+        
+        input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; padding: 10px 0; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 20px; width: 20px; border-radius: 50%;
+            background: #facc15; cursor: pointer; margin-top: -8px; border: 2px solid #fff;
+        }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; background: #334155; border-radius: 2px; }
+        
+        .card { background: #1e293b; border-radius: 8px; margin-bottom: 10px; border: 1px solid #334155; overflow: hidden; }
+        .card-header { padding: 12px 14px; background: #1e293b; display: flex; justify-content: space-between; align-items: center; font-weight: 600; cursor: pointer; user-select: none; }
+        .card-body { padding: 14px; display: none; background: #0f172a; border-top: 1px solid #334155; }
+        .card-body.open { display: block; }
+        
+        input[type="text"], input[type="number"], input[type="date"] {
+            background: #1e293b; border: 1px solid #475569; color: white; padding: 10px; border-radius: 6px; width: 100%; outline: none; transition: border 0.3s;
+        }
+        input:focus { border-color: #facc15; }
+        
+        ::placeholder { color: #64748b; opacity: 1; font-weight: 300; }
+        ::-webkit-calendar-picker-indicator { filter: invert(1); opacity: 0.6; cursor: pointer; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; filter: grayscale(100%); }
+
+        #canvas-wrapper { background: #cbd5e1; padding: 4px; border-radius: 6px; margin-bottom: 12px; }
+        #cheque-canvas {
+            width: 100%; aspect-ratio: 203/93; background: #fff; color: #000;
+            position: relative; overflow: hidden; transition: all 0.3s ease;
+        }
+        .p-el { position: absolute; white-space: nowrap; transform-origin: bottom left; line-height: 1; pointer-events: none; }
+        .ac-cross { width: 30px; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; height: 10px; display: flex; align-items: center; justify-content: center; font-size: 6px; font-weight: bold; transform: rotate(-35deg); }
+    </style>
+</head>
+<body class="p-3 max-w-lg mx-auto">
+
+    <div class="mb-3">
+        <h1 class="text-lg font-bold text-yellow-500 mb-2 uppercase tracking-wide">Krunal Cheque Printing Tool</h1>
+        <div class="bg-slate-800 p-2 rounded-lg border border-slate-700 flex flex-col gap-2">
+            <div class="flex justify-between text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+                <span>Active Preset</span>
+                <span id="preset-status" class="text-yellow-500">Default</span>
+            </div>
+            <div class="flex gap-2">
+                <select id="preset-select" onchange="loadSelectedPreset()" class="bg-slate-900 text-white text-sm p-2 rounded flex-1 border border-slate-600 outline-none">
+                    <option value="default">Default Settings</option>
+                </select>
+                <button onclick="saveNewPreset()" class="bg-green-700 hover:bg-green-600 text-white px-3 rounded font-bold text-xs">SAVE NEW</button>
+                <button onclick="deletePreset()" class="bg-red-900 hover:bg-red-800 text-red-200 px-3 rounded font-bold text-xs">DEL</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="canvas-wrapper">
+        <div id="cheque-canvas">
+            <div id="p_date_c" class="p-el font-bold"></div>
+            <div id="p_payee" class="p-el font-bold"></div>
+            <div id="p_words" class="p-el"></div> 
+            <div id="p_words2" class="p-el"></div>
+            <div id="p_num" class="p-el font-bold"></div>
+            <div id="p_ac" class="p-el ac-cross hidden"><div style="transform: rotate(35deg)">A/C PAYEE</div></div>
+            <div id="p_bear" class="p-el bg-black hidden" style="height: 1px; width: 30px;"></div>
+        </div>
+    </div>
+
+    <form id="mainForm" action="/generate" method="post" target="_blank" onsubmit="return validateForm()">
+        
+        <button type="submit" id="printBtn" disabled class="w-full bg-yellow-500 hover:bg-yellow-400 text-black font-black text-lg py-4 rounded-lg shadow-lg mb-6 tracking-wide active:scale-95 transition-transform">
+            PRINT CHEQUE PDF
+        </button>
+        <p id="error-msg" class="text-red-400 text-xs text-center -mt-4 mb-4 hidden">Please fill Payee, Date & Amount</p>
+
+        <div class="card">
+            <div class="card-header" onclick="toggle('c_print')"><span>🖨️ FEED SETTINGS (IMPORTANT)</span> <span>▼</span></div>
+            <div id="c_print" class="card-body open">
+                <div class="mb-3 flex gap-2">
+                     <label class="flex-1 text-center p-2 bg-slate-800 rounded border border-slate-600 has-[:checked]:border-yellow-500 cursor-pointer">
+                        <input type="radio" name="feed_orientation" value="horizontal" checked class="hidden" onchange="updateFeedMode(this.value)">
+                        <span class="text-[10px] font-bold text-slate-400 block mb-1">HORIZONTAL</span>
+                        <span class="text-xs font-bold text-white">Long Edge First</span>
+                    </label>
+                    <label class="flex-1 text-center p-2 bg-slate-800 rounded border border-slate-600 has-[:checked]:border-yellow-500 cursor-pointer">
+                        <input type="radio" name="feed_orientation" value="vertical" class="hidden" onchange="updateFeedMode(this.value)">
+                         <span class="text-[10px] font-bold text-slate-400 block mb-1">VERTICAL</span>
+                        <span class="text-xs font-bold text-white">Short Edge First</span>
+                    </label>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div><span class="text-xs text-yellow-500 block mb-1">Global X</span> <input type="range" name="global_x" min="-50" max="50" step="0.5" value="0" oninput="up('gx', this.value)"></div>
+                    <div><span class="text-xs text-yellow-500 block mb-1">Global Y</span> <input type="range" name="global_y" min="-50" max="50" step="0.5" value="0" oninput="up('gy', this.value)"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header" onclick="toggle('c_data')"><span>📝 DATA ENTRY</span> <span>▼</span></div>
+            <div id="c_data" class="card-body">
+                <div class="space-y-3">
+                    <div>
+                        <label class="text-[10px] text-slate-500 uppercase font-bold ml-1">Cheque Date</label>
+                        <input type="date" id="i_date" name="date_val" oninput="checkValid(); render()">
+                    </div>
+                    <div>
+                        <label class="text-[10px] text-slate-500 uppercase font-bold ml-1">Payee Name</label>
+                        <input type="text" id="i_payee" name="payee_name" placeholder="e.g. Krunal Patel" oninput="checkValid(); render()">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="text-[10px] text-slate-500 uppercase font-bold ml-1">Amount</label>
+                            <input type="number" step="0.01" id="i_amt" name="amount" placeholder="50000" onblur="fetchWords(); checkValid(); render()">
+                        </div>
+                        <div class="flex flex-col justify-center pl-2 pt-4">
+                            <label class="flex items-center gap-2"><input type="checkbox" id="c_ac" name="is_ac_payee" value="true" checked onchange="render()" class="accent-yellow-500"> <span class="text-xs">A/C Payee</span></label>
+                            <label class="flex items-center gap-2"><input type="checkbox" id="c_bear" name="is_bearer_strike" value="true" checked onchange="render()" class="accent-yellow-500"> <span class="text-xs">Strike Bearer</span></label>
+                        </div>
+                    </div>
+                    <div>
+                         <label class="text-[10px] text-slate-500 uppercase font-bold ml-1">Amount in Words</label>
+                         <input type="text" id="i_words" name="amount_words" placeholder="Auto-generated..." oninput="checkValid(); render()">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="text-[10px] font-bold text-slate-500 mb-2 mt-4 uppercase tracking-widest text-center">--- Advanced Calibration ---</div>
+
+        <div class="card">
+            <div class="card-header" onclick="toggle('c_payee')"><span>👤 Payee Align</span> <span>▼</span></div>
+            <div id="c_payee" class="card-body">
+                 <div class="space-y-2">
+                    <div class="flex justify-between text-xs"><span>X</span> <span id="d_px" class="text-yellow-500">18</span></div> <input type="range" name="payee_x" min="0" max="200" step="0.5" value="18" oninput="up('px', this.value)">
+                    <div class="flex justify-between text-xs"><span>Y</span> <span id="d_py" class="text-yellow-500">66</span></div> <input type="range" name="payee_y" min="0" max="93" step="0.5" value="66" oninput="up('py', this.value)">
+                    <div class="flex justify-between text-xs"><span>Size</span> <span id="d_psz" class="text-yellow-500">11</span></div> <input type="range" name="payee_size" min="8" max="20" step="0.5" value="11" oninput="up('psz', this.value)">
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header" onclick="toggle('c_date')"><span>📅 Date Align</span> <span>▼</span></div>
+            <div id="c_date" class="card-body">
+                 <div class="space-y-2">
+                    <div class="flex justify-between text-xs"><span>X</span> <span id="d_dx" class="text-yellow-500">161</span></div> <input type="range" name="date_x" min="100" max="200" step="0.5" value="161" oninput="up('dx', this.value)">
+                    <div class="flex justify-between text-xs"><span>Y</span> <span id="d_dy" class="text-yellow-500">82</span></div> <input type="range" name="date_y" min="50" max="93" step="0.5" value="82" oninput="up('dy', this.value)">
+                    <div class="flex justify-between text-xs"><span>Gap</span> <span id="d_dsp" class="text-yellow-500">6.4</span></div> <input type="range" name="date_space" min="4" max="8" step="0.1" value="6.4" oninput="up('dsp', this.value)">
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header" onclick="toggle('c_words')"><span>ABC Words Align</span> <span>▼</span></div>
+            <div id="c_words" class="card-body">
+                 <div class="space-y-2">
+                    <div class="flex justify-between text-xs"><span>X</span> <span id="d_wx" class="text-yellow-500">25</span></div> <input type="range" name="words_x" min="0" max="200" step="0.5" value="25" oninput="up('wx', this.value)">
+                    <div class="flex justify-between text-xs"><span>Y</span> <span id="d_wy" class="text-yellow-500">54</span></div> <input type="range" name="words_y" min="0" max="93" step="0.5" value="54" oninput="up('wy', this.value)">
+                    <div class="flex justify-between text-xs"><span>Wrap Chars</span> <span id="d_ww" class="text-yellow-500">50</span></div> <input type="range" name="words_wrap_len" min="30" max="80" step="1" value="50" oninput="up('ww', this.value)">
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header" onclick="toggle('c_num')"><span>123 Num Align</span> <span>▼</span></div>
+            <div id="c_num" class="card-body">
+                 <div class="space-y-2">
+                    <div class="flex justify-between text-xs"><span>X</span> <span id="d_nx" class="text-yellow-500">165</span></div> <input type="range" name="num_x" min="100" max="200" step="0.5" value="165" oninput="up('nx', this.value)">
+                    <div class="flex justify-between text-xs"><span>Y</span> <span id="d_ny" class="text-yellow-500">53</span></div> <input type="range" name="num_y" min="0" max="93" step="0.5" value="53" oninput="up('ny', this.value)">
+                </div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <div class="card-header" onclick="toggle('c_extra')"><span>⚙️ AC/Bearer Align</span> <span>▼</span></div>
+            <div id="c_extra" class="card-body">
+                 <div class="space-y-2">
+                    <div class="flex justify-between text-xs"><span>AC X</span> <span id="d_ax" class="text-yellow-500">45</span></div> <input type="range" name="ac_x" min="0" max="100" step="1" value="45" oninput="up('ax', this.value)">
+                    <div class="flex justify-between text-xs"><span>AC Y</span> <span id="d_ay" class="text-yellow-500">78</span></div> <input type="range" name="ac_y" min="0" max="93" step="1" value="78" oninput="up('ay', this.value)">
+                    <div class="flex justify-between text-xs"><span>Bear X</span> <span id="d_bx" class="text-yellow-500">188</span></div> <input type="range" name="bear_x" min="150" max="200" step="1" value="188" oninput="up('bx', this.value)">
+                    <div class="flex justify-between text-xs"><span>Bear Y</span> <span id="d_by" class="text-yellow-500">66</span></div> <input type="range" name="bear_y" min="0" max="93" step="1" value="66" oninput="up('by', this.value)">
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <script>
+        const LS_KEY = 'krunal_cheque_presets_v14';
+        
+        const DEFAULT_STATE = {
+            gx: 0, gy: 0,
+            px: 18, py: 66, psz: 11, psp: 0,
+            dx: 161, dy: 82, dsp: 6.4,
+            wx: 25, wy: 54, wsz: 10, ww: 50,
+            nx: 165, ny: 53, nsz: 13,
+            ax: 45, ay: 78, bx: 188, by: 66
+        };
+        let state = {...DEFAULT_STATE};
+
+        // FEED MODE LOGIC
+        let feedMode = "horizontal";
+        function updateFeedMode(mode) {
+            feedMode = mode;
+            // Visual check: Rotate preview canvas
+            const cvs = document.getElementById('cheque-canvas');
+            if(mode === 'vertical') {
+                cvs.style.transform = "rotate(-90deg) scale(0.6)";
+                cvs.style.marginTop = "20px";
+                cvs.style.marginBottom = "20px";
+            } else {
+                cvs.style.transform = "rotate(0deg) scale(1)";
+                cvs.style.marginTop = "0";
+                cvs.style.marginBottom = "0";
+            }
+        }
+
+        // VALIDATION
+        function checkValid() {
+            const date = document.getElementById('i_date').value;
+            const payee = document.getElementById('i_payee').value;
+            const amt = document.getElementById('i_amt').value;
+            const btn = document.getElementById('printBtn');
+            const err = document.getElementById('error-msg');
+            
+            if(date && payee && amt) {
+                btn.disabled = false;
+                err.classList.add('hidden');
+            } else {
+                btn.disabled = true;
+                err.classList.remove('hidden');
+            }
+        }
+        function validateForm() {
+            const date = document.getElementById('i_date').value;
+            const payee = document.getElementById('i_payee').value;
+            const amt = document.getElementById('i_amt').value;
+            if(!date || !payee || !amt) {
+                alert("Please fill in Date, Payee and Amount!");
+                return false;
+            }
+            return true;
+        }
+
+        // PRESETS
+        function getPresets() { try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch(e) { return {}; } }
+        function refreshPresetDropdown() {
+            const presets = getPresets();
+            const sel = document.getElementById('preset-select');
+            sel.innerHTML = '<option value="default">Default Settings</option>';
+            for(let name in presets) {
+                const opt = document.createElement('option');
+                opt.value = name; opt.innerText = name; sel.appendChild(opt);
+            }
+        }
+        function saveNewPreset() {
+            const name = prompt("Name this preset (e.g. 'HDFC Bank'):");
+            if(name) {
+                const presets = getPresets();
+                presets[name] = {...state};
+                localStorage.setItem(LS_KEY, JSON.stringify(presets));
+                refreshPresetDropdown();
+                document.getElementById('preset-select').value = name;
+                document.getElementById('preset-status').innerText = name;
+                alert("Saved as " + name);
+            }
+        }
+        function loadSelectedPreset() {
+            const name = document.getElementById('preset-select').value;
+            if(name === 'default') { state = {...DEFAULT_STATE}; } else {
+                const presets = getPresets();
+                if(presets[name]) state = presets[name];
+            }
+            document.getElementById('preset-status').innerText = name;
+            applyStateToUI();
+        }
+        function deletePreset() {
+            const name = document.getElementById('preset-select').value;
+            if(name === 'default') return alert("Cannot delete Default!");
+            if(confirm("Delete " + name + "?")) {
+                const presets = getPresets();
+                delete presets[name];
+                localStorage.setItem(LS_KEY, JSON.stringify(presets));
+                refreshPresetDropdown();
+                document.getElementById('preset-select').value = 'default';
+                loadSelectedPreset();
+            }
+        }
+        function applyStateToUI() {
+            for(let key in state) {
+                const name = mapStateKeyToName(key);
+                if(!name) continue;
+                const el = document.querySelector(`input[name="${name}"]`);
+                if(el) { el.value = state[key]; }
+                const disp = document.getElementById('d_' + key);
+                if(disp) disp.innerText = state[key];
+            }
+            render();
+        }
+
+        function toggle(id) {
+            const el = document.getElementById(id);
+            const isOpen = el.classList.contains('open');
+            document.querySelectorAll('.card-body').forEach(b => b.classList.remove('open'));
+            if(!isOpen) el.classList.add('open');
+        }
+        function up(key, val) {
+            state[key] = parseFloat(val);
+            const disp = document.getElementById('d_' + key);
+            if(disp) disp.innerText = val;
+            render();
+        }
+        function mapStateKeyToName(key) {
+            const map = {
+                gx: 'global_x', gy: 'global_y',
+                px: 'payee_x', py: 'payee_y', psz: 'payee_size', psp: 'payee_space',
+                dx: 'date_x', dy: 'date_y', dsp: 'date_space',
+                wx: 'words_x', wy: 'words_y', wsz: 'words_size', ww: 'words_wrap_len',
+                nx: 'num_x', ny: 'num_y', nsz: 'num_size',
+                ax: 'ac_x', ay: 'ac_y', bx: 'bear_x', by: 'bear_y'
+            };
+            return map[key];
+        }
+
+        async function fetchWords() {
+            const val = document.getElementById('i_amt').value;
+            if(!val) return;
+            const fd = new FormData(); fd.append('amount', val);
+            try {
+                const res = await fetch('/api/convert_words', {method:'POST', body:fd});
+                const json = await res.json();
+                document.getElementById('i_words').value = json.words;
+                checkValid();
+                render();
+            } catch(e) {}
+        }
+
+        // --- RENDER ENGINE TUNED ---
+        const CW = 203; const CH = 93;
+        const mmToPctX = (mm) => (mm / CW) * 98 + "%";
+        const mmToPctY = (mm) => (mm / CH) * 98 + "%";
+
+        function render() {
+            const payee = document.getElementById('p_payee');
+            const payeeVal = document.getElementById('i_payee').value || "";
+            payee.innerText = payeeVal ? "** " + payeeVal + " **" : "";
+            payee.style.left = mmToPctX(state.px + state.gx);
+            payee.style.bottom = mmToPctY(state.py + state.gy);
+            payee.style.fontSize = (state.psz * 0.9) + "px"; 
+
+            let dateVal = document.getElementById('i_date').value; 
+            if(dateVal) {
+                const parts = dateVal.split('-');
+                if(parts.length === 3) dateVal = parts[2] + parts[1] + parts[0];
+            } else {
+                dateVal = "";
+            }
+            const dateC = document.getElementById('p_date_c');
+            dateC.innerHTML = '';
+            dateC.style.left = mmToPctX(state.dx + state.gx);
+            dateC.style.bottom = mmToPctY(state.dy + state.gy);
+            [...dateVal.substring(0,8)].forEach((char, i) => {
+                const s = document.createElement('span');
+                s.innerText = char;
+                s.style.position = 'absolute';
+                s.style.left = ((i * state.dsp) * (100/CW) * 350) + "px";
+                s.style.fontSize = "10px";
+                dateC.appendChild(s);
+            });
+
+            const fullWords = document.getElementById('i_words').value;
+            const w1 = document.getElementById('p_words');
+            const w2 = document.getElementById('p_words2');
+            const limit = state.ww || 50;
+            if(fullWords.length > limit) {
+                let breakIdx = fullWords.lastIndexOf(' ', limit);
+                if(breakIdx === -1) breakIdx = limit;
+                w1.innerText = fullWords.substring(0, breakIdx);
+                w2.innerText = fullWords.substring(breakIdx);
+                w2.style.display = 'block';
+            } else {
+                w1.innerText = fullWords;
+                w2.style.display = 'none';
+            }
+            w1.style.left = mmToPctX(state.wx + state.gx);
+            w1.style.bottom = mmToPctY(state.wy + state.gy);
+            w1.style.fontSize = (state.wsz * 0.9) + "px";
+            w2.style.left = mmToPctX((state.wx + state.gx) - 10);
+            w2.style.bottom = mmToPctY((state.wy + state.gy) - 7.5);
+            w2.style.fontSize = (state.wsz * 0.9) + "px";
+
+            const num = document.getElementById('p_num');
+            const amtVal = document.getElementById('i_amt').value;
+            num.innerText = amtVal ? "**" + amtVal + "/-" : "";
+            num.style.left = mmToPctX(state.nx + state.gx);
+            num.style.bottom = mmToPctY(state.ny + state.gy);
+            num.style.fontSize = (state.nsz * 0.9) + "px";
+
+            const ac = document.getElementById('p_ac');
+            ac.style.display = document.getElementById('c_ac').checked ? 'flex' : 'none';
+            ac.style.left = mmToPctX(state.ax + state.gx);
+            ac.style.bottom = mmToPctY(state.ay + state.gy);
+
+            const bear = document.getElementById('p_bear');
+            bear.style.display = document.getElementById('c_bear').checked ? 'block' : 'none';
+            bear.style.left = mmToPctX(state.bx + state.gx);
+            bear.style.bottom = mmToPctY(state.by + state.gy);
+        }
+
+        window.addEventListener('load', () => {
+             refreshPresetDropdown();
+             checkValid();
+             render();
+        });
+    </script>
+</body>
+</html>
